@@ -16,7 +16,6 @@ use tokio::io;
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time;
-use tokio_util::codec::{Framed, LengthDelimitedCodec};
 use tokio_util::sync::CancellationToken;
 
 // This marker proves that this request did not reach the socket or callback.
@@ -143,7 +142,7 @@ impl Connection {
         #[cfg(not(multisite_test))]
         let connect_address = address;
         let socket = time::timeout(timeout, TcpStream::connect(connect_address)).await??;
-        let (writer, mut reader) = Framed::new(socket, LengthDelimitedCodec::new()).split();
+        let (writer, mut reader) = super::framed_socket(socket)?.split();
         let senders: ResponseSenders = Arc::new(SyncMutex::new(HashMap::new()));
         let closed = Arc::new(AtomicBool::new(false));
         let stop = CancellationToken::new();
@@ -367,6 +366,7 @@ mod tests {
     use bytes::{BufMut, BytesMut};
     use std::convert::TryInto;
     use std::time::Duration;
+    use tokio_util::codec::{Framed, LengthDelimitedCodec};
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn bflock_socket_backpressure_keeps_other_connection_live() {

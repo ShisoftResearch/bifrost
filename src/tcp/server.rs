@@ -12,7 +12,6 @@ use tokio::net::TcpListener;
 use tokio::sync::broadcast;
 use tokio::task::JoinSet;
 use tokio_stream::StreamExt;
-use tokio_util::codec::{Framed, LengthDelimitedCodec};
 
 pub type RPCFuture = dyn Future<Output = TcpRes>;
 pub type BoxedRPCFuture = Box<RPCFuture>;
@@ -121,7 +120,13 @@ impl Server {
                                 let connection_shutdown_requested = shutdown_requested.clone();
 
                                 connections.spawn(async move {
-                                    let mut transport = Framed::new(socket, LengthDelimitedCodec::new());
+                                    let mut transport = match super::framed_socket(socket) {
+                                        Ok(transport) => transport,
+                                        Err(error) => {
+                                            warn!("Cannot configure TCP connection from {}: {}", addr, error);
+                                            return;
+                                        }
+                                    };
                                     while !connection_shutdown_requested.load(Ordering::Acquire) {
                                         tokio::select! {
                                             result = transport.next() => {
